@@ -1,0 +1,666 @@
+openapi: 3.1.0
+info:
+  title: Translation Management Service API
+  version: 1.0.0
+  description: >
+    API for managing localized translation strings with bearer-token authentication,
+    filtering, and locale-specific JSON export.
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local development
+tags:
+  - name: Authentication
+  - name: Locales
+  - name: Translations
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Token
+  parameters:
+    TranslationId:
+      name: translation
+      in: path
+      required: true
+      description: Translation primary key.
+      schema:
+        type: integer
+        minimum: 1
+    LocaleId:
+      name: locale
+      in: path
+      required: true
+      description: Locale primary key.
+      schema:
+        type: integer
+        minimum: 1
+    KeyFilter:
+      name: key
+      in: query
+      required: false
+      schema:
+        type: string
+    ContentFilter:
+      name: content
+      in: query
+      required: false
+      schema:
+        type: string
+    LocaleFilter:
+      name: locale
+      in: query
+      required: false
+      schema:
+        type: string
+        example: en
+    PerPageFilter:
+      name: per_page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 25
+    TagsFilter:
+      name: tags[]
+      in: query
+      required: false
+      description: Filter by one or more tags.
+      schema:
+        type: array
+        items:
+          type: string
+      style: form
+      explode: true
+  schemas:
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+        - device_name
+      properties:
+        email:
+          type: string
+          format: email
+          example: api@example.com
+        password:
+          type: string
+          format: password
+          example: password
+        device_name:
+          type: string
+          example: local-cli
+    LoginResponse:
+      type: object
+      properties:
+        token_type:
+          type: string
+          example: Bearer
+        access_token:
+          type: string
+          example: aVeryLongOpaqueBearerToken
+        expires_at:
+          type: string
+          format: date-time
+    TranslationPayload:
+      type: object
+      required:
+        - key
+        - translations
+      properties:
+        key:
+          type: string
+          example: checkout.button.pay_now
+        translations:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            en: Pay now
+            fr: Payer maintenant
+            es: Pagar ahora
+        tags:
+          type: array
+          items:
+            type: string
+          example:
+            - checkout
+            - web
+    TranslationUpdatePayload:
+      type: object
+      properties:
+        key:
+          type: string
+          example: dashboard.welcome
+        translations:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            en: Welcome back
+            es: Bienvenido de nuevo
+        tags:
+          type: array
+          items:
+            type: string
+          example:
+            - web
+            - mobile
+    TranslationResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        key:
+          type: string
+          example: checkout.button.pay_now
+        tags:
+          type: array
+          items:
+            type: string
+          example:
+            - checkout
+            - web
+        translations:
+          type: object
+          additionalProperties:
+            type: string
+          example:
+            en: Pay now
+            fr: Payer maintenant
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TranslationResourceEnvelope:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/TranslationResource'
+    LocaleResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        code:
+          type: string
+          example: en
+        name:
+          type: string
+          example: English
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    LocaleResourceEnvelope:
+      type: object
+      properties:
+        data:
+          $ref: '#/components/schemas/LocaleResource'
+    LocaleCollectionEnvelope:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/LocaleResource'
+        links:
+          type: object
+          additionalProperties: true
+        meta:
+          type: object
+          additionalProperties: true
+    LocalePayload:
+      type: object
+      required:
+        - code
+        - name
+      properties:
+        code:
+          type: string
+          example: de
+        name:
+          type: string
+          example: German
+    LocaleUpdatePayload:
+      type: object
+      properties:
+        code:
+          type: string
+          example: de
+        name:
+          type: string
+          example: Deutsch
+    TranslationCollectionEnvelope:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranslationResource'
+        links:
+          type: object
+          additionalProperties: true
+        meta:
+          type: object
+          additionalProperties: true
+    ExportResponse:
+      type: object
+      additionalProperties:
+        type: string
+      example:
+        checkout.button.submit: Submit order
+    ValidationError:
+      type: object
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    UnauthorizedError:
+      type: object
+      properties:
+        message:
+          type: string
+          example: Invalid bearer token.
+paths:
+  /api/login:
+    post:
+      tags:
+        - Authentication
+      summary: Issue a bearer token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Token issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '422':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /api/logout:
+    post:
+      tags:
+        - Authentication
+      summary: Revoke the current bearer token
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Token revoked
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+  /api/locales:
+    get:
+      tags:
+        - Locales
+      summary: List locales
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Paginated locales
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocaleCollectionEnvelope'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+    post:
+      tags:
+        - Locales
+      summary: Create a locale
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocalePayload'
+      responses:
+        '201':
+          description: Locale created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocaleResourceEnvelope'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '422':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /api/locales/{locale}:
+    get:
+      tags:
+        - Locales
+      summary: Fetch a locale by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LocaleId'
+      responses:
+        '200':
+          description: Locale resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocaleResourceEnvelope'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: Locale not found
+    put:
+      tags:
+        - Locales
+      summary: Update a locale
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LocaleId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocaleUpdatePayload'
+      responses:
+        '200':
+          description: Locale updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocaleResourceEnvelope'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '422':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+    patch:
+      tags:
+        - Locales
+      summary: Partially update a locale
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LocaleId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocaleUpdatePayload'
+      responses:
+        '200':
+          description: Locale updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocaleResourceEnvelope'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '422':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+    delete:
+      tags:
+        - Locales
+      summary: Delete a locale
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LocaleId'
+      responses:
+        '204':
+          description: Locale deleted
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '422':
+          description: Locale is still referenced by translations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /api/translations:
+    get:
+      tags:
+        - Translations
+      summary: List translations
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/KeyFilter'
+        - $ref: '#/components/parameters/ContentFilter'
+        - $ref: '#/components/parameters/LocaleFilter'
+        - $ref: '#/components/parameters/TagsFilter'
+        - $ref: '#/components/parameters/PerPageFilter'
+      responses:
+        '200':
+          description: Paginated translations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranslationCollectionEnvelope'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+    post:
+      tags:
+        - Translations
+      summary: Create a translation key with localized values
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranslationPayload'
+      responses:
+        '200':
+          description: Translation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranslationResourceEnvelope'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '422':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /api/translations/export:
+    get:
+      tags:
+        - Translations
+      summary: Export translations for a locale
+      description: Returns a flat key-value object for the requested locale.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LocaleFilter'
+        - $ref: '#/components/parameters/TagsFilter'
+      responses:
+        '200':
+          description: Export payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportResponse'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '422':
+          description: Locale is required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /api/translations/{translation}:
+    get:
+      tags:
+        - Translations
+      summary: Fetch a translation by id
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TranslationId'
+      responses:
+        '200':
+          description: Translation resource
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranslationResourceEnvelope'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '404':
+          description: Translation not found
+    put:
+      tags:
+        - Translations
+      summary: Replace or update a translation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TranslationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranslationUpdatePayload'
+      responses:
+        '200':
+          description: Translation updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranslationResourceEnvelope'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '422':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+    patch:
+      tags:
+        - Translations
+      summary: Partially update a translation
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TranslationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TranslationUpdatePayload'
+      responses:
+        '200':
+          description: Translation updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranslationResourceEnvelope'
+        '401':
+          description: Missing or invalid bearer token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnauthorizedError'
+        '422':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
